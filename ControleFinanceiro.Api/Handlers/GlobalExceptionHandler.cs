@@ -13,6 +13,7 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
         {
             NotFoundException => (StatusCodes.Status404NotFound, "Recurso não encontrado"),
             ConflictException => (StatusCodes.Status409Conflict, "Conflito com regra de negócio"),
+            BusinessRuleException => (StatusCodes.Status422UnprocessableEntity, "Regra de negócio violada"),
             _ => (StatusCodes.Status500InternalServerError, "Erro interno do servidor")
         };
 
