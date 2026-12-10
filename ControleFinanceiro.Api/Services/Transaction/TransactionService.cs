@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Linq.Expressions;
 using ControleFinanceiro.Api.Data;
 using ControleFinanceiro.Api.Domain.Entities;
+using ControleFinanceiro.Api.Domain.Enums;
 using ControleFinanceiro.Api.Dtos;
 using ControleFinanceiro.Api.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -47,6 +48,13 @@ public class TransactionService(AppDbContext db) : ITransactionService
     {
         await EnsureReferencesExistAsync(request.AccountId, request.CategoryId);
 
+        if (request.Type == TransactionType.Expense)
+        {
+            var saldoAtual = await GetCurrentBalanceAsync(request.AccountId);
+            if (saldoAtual - request.Amount < 0)
+                throw new BusinessRuleException("Essa despesa deixaria a conta negativa.");
+        }
+
         var transaction = new Transaction
         {
             Description = request.Description.Trim(),
@@ -67,6 +75,21 @@ public class TransactionService(AppDbContext db) : ITransactionService
     {
         var transaction = await FindOrThrowAsync(id);
         await EnsureReferencesExistAsync(request.AccountId, request.CategoryId);
+
+        if (request.Type == TransactionType.Expense)
+        {
+            var saldoAtual = await GetCurrentBalanceAsync(request.AccountId); // Saldo da conta de destino, ignorando o efeito da transação antiga
+
+            if (transaction.AccountId == request.AccountId) // Se a transaçao antiga pertencia à mesma conta, remove o efeito dela
+            {
+                saldoAtual = transaction.Type == TransactionType.Expense
+                    ? saldoAtual + transaction.Amount // devolve a despesa antiga
+                    : saldoAtual - transaction.Amount; // remove a receita antiga
+            }
+
+            if (saldoAtual - request.Amount < 0)
+                throw new BusinessRuleException("Essa despesa deixaria a conta negativa.");
+        }
 
         transaction.Description = request.Description.Trim();
         transaction.Amount = request.Amount;
@@ -97,5 +120,21 @@ public class TransactionService(AppDbContext db) : ITransactionService
         
         if (!await db.Categories.AnyAsync(c => c.Id == categoryId))
             throw new BusinessRuleException($"A categoria {categoryId} não existe.");
+    }
+
+    private async Task<decimal> GetCurrentBalanceAsync(int accountId)
+    {
+        var account = await db.Accounts.FindAsync(accountId)
+            ?? throw new BusinessRuleException($"A conta {accountId} não existe.");
+
+        var totalIncome = await db.Transactions
+            .Where(t => t.AccountId == accountId && t.Type == TransactionType.Income)
+            .SumAsync(t => t.Amount);
+
+        var totalExpense = await db.Transactions
+            .Where(t => t.AccountId == accountId && t.Type == TransactionType.Expense)
+            .SumAsync(t => t.Amount);
+        
+        return account.InitialBalance + totalIncome - totalExpense;
     }
 }
