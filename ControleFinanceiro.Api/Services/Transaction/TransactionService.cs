@@ -9,7 +9,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ControleFinanceiro.Api.Services;
 
-public class TransactionService(AppDbContext db, IAccountService accountService) : ITransactionService
+public class TransactionService(
+    AppDbContext db, 
+    IAccountService accountService, ILogger<TransactionService> logger) : ITransactionService
 {
     private static readonly Expression<Func<Transaction, TransactionResponse>> ToResponse = t =>
         new TransactionResponse(
@@ -103,6 +105,11 @@ public class TransactionService(AppDbContext db, IAccountService accountService)
         await EnsureBalancesAreNotNegativeAsync(transaction.AccountId);
         await dbTransaction.CommitAsync();
 
+        logger.LogInformation(
+            "Transação {TransactionId} criada: {Type} de {Amount} na conta {AccountId}",
+            transaction.Id, transaction.Type, transaction.Amount, transaction.AccountId
+        );
+
         return await GetByIdAsync(transaction.Id);
     }
 
@@ -128,6 +135,10 @@ public class TransactionService(AppDbContext db, IAccountService accountService)
         await EnsureBalancesAreNotNegativeAsync(oldAccountId, transaction.AccountId);
         await dbTransaction.CommitAsync();
 
+        logger.LogInformation(
+            "Transação {TransactionId} atualizada", id
+        );
+
         return await GetByIdAsync(id);
     }
 
@@ -142,6 +153,11 @@ public class TransactionService(AppDbContext db, IAccountService accountService)
 
         await EnsureBalancesAreNotNegativeAsync(transaction.AccountId);
         await dbTransaction.CommitAsync();
+
+        logger.LogInformation(
+            "Transação {TransactionId} excluída da conta {AccountId}",
+            id, transaction.AccountId
+        );
     }
 
     private async Task<Transaction> FindOrThrowAsync(int id) =>
@@ -164,6 +180,10 @@ public class TransactionService(AppDbContext db, IAccountService accountService)
 
             if (account.CurrentBalance < 0)
             {
+                logger.LogWarning(
+                    "Operação bloqueada: conta {AccountId} ficaria com saldo {Balance}", accountId, account.CurrentBalance
+                );
+                
                 throw new BusinessRuleException($"A operação deixaria a conta '{account.Name}' com saldo negativo.");
             }
         }
