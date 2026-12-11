@@ -25,13 +25,42 @@ public class TransactionService(AppDbContext db, IAccountService accountService)
             t.CreatedAt
         );
     
-    public async Task<List<TransactionResponse>> GetAllAsync() =>
-        await db.Transactions
-            .AsNoTracking()
+    public async Task<PagedResult<TransactionResponse>> GetPagedAsync(TransactionFilter filter)
+    {
+        var query = db.Transactions.AsNoTracking();
+
+        if (filter.AccountId.HasValue)
+            query = query.Where(t => t.AccountId == filter.AccountId.Value);
+        
+        if (filter.CategoryId.HasValue)
+            query = query.Where(t => t.CategoryId == filter.CategoryId.Value);
+        
+        if (filter.Type.HasValue)
+            query = query.Where(t => t.Type == filter.Type.Value);
+        
+        if (filter.StartDate.HasValue)
+            query = query.Where(t => t.Date >= filter.StartDate.Value);
+        
+        if (filter.EndDate.HasValue)
+            query = query.Where(t => t.Date <= filter.EndDate.Value);
+        
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var term = filter.Search.Trim();
+            query = query.Where(t => t.Description.Contains(term));
+        }
+
+        var totalCount = await query.CountAsync();
+
+        var items = await query
             .OrderByDescending(t => t.Date)
             .ThenByDescending(t => t.Id)
-            .Select(ToResponse)
-            .ToListAsync();
+            .Skip((filter.Page - 1) * filter.PageSize)
+            .Take(filter.PageSize)
+            .Select(ToResponse).ToListAsync();
+        
+        return new PagedResult<TransactionResponse>(items, filter.Page, filter.PageSize, totalCount);
+    }
     
     public async Task<TransactionResponse> GetByIdAsync(int id)
     {

@@ -108,6 +108,8 @@ namespace ControleFinanceiro.Api.Migrations
 
                     b.HasIndex("CategoryId");
 
+                    b.HasIndex("Date");
+
                     b.ToTable("Transactions");
                 });
 
