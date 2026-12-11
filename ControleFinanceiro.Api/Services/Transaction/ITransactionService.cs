@@ -4,7 +4,7 @@ namespace ControleFinanceiro.Api.Services;
 
 public interface ITransactionService
 {
-    Task<List<TransactionResponse>> GetAllAsync();
+    Task<PagedResult<TransactionResponse>> GetPagedAsync(TransactionFilter filter);
     Task<TransactionResponse> GetByIdAsync(int id);
     Task<TransactionResponse> CreateAsync(TransactionRequest request);
     Task<TransactionResponse> UpdateAsync(int id, TransactionRequest request);

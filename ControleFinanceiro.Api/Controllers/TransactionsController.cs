@@ -9,8 +9,8 @@ namespace ControleFinanceiro.Api.Controllers;
 public class TransactionsController(ITransactionService service) : ControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<List<TransactionResponse>>> GetAll() =>
-        Ok(await service.GetAllAsync());
+    public async Task<ActionResult<List<TransactionResponse>>> GetAll([FromQuery] TransactionFilter filter) =>
+        Ok(await service.GetPagedAsync(filter));
     
     [HttpGet("{id:int}")]
     public async Task<ActionResult<TransactionResponse>> GetById(int id) =>
