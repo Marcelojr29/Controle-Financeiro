@@ -1,4 +1,4 @@
-using System.Data.Common;
+// using System.Data.Common;
 using System.Linq.Expressions;
 using ControleFinanceiro.Api.Data;
 using ControleFinanceiro.Api.Domain.Entities;
@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ControleFinanceiro.Api.Services;
 
-public class TransactionService(AppDbContext db) : ITransactionService
+public class TransactionService(AppDbContext db, IAccountService accountService) : ITransactionService
 {
     private static readonly Expression<Func<Transaction, TransactionResponse>> ToResponse = t =>
         new TransactionResponse(
@@ -48,12 +48,7 @@ public class TransactionService(AppDbContext db) : ITransactionService
     {
         await EnsureReferencesExistAsync(request.AccountId, request.CategoryId);
 
-        if (request.Type == TransactionType.Expense)
-        {
-            var saldoAtual = await GetCurrentBalanceAsync(request.AccountId);
-            if (saldoAtual - request.Amount < 0)
-                throw new BusinessRuleException("Essa despesa deixaria a conta negativa.");
-        }
+        await using var dbTransaction = await db.Database.BeginTransactionAsync();
 
         var transaction = new Transaction
         {
@@ -68,6 +63,9 @@ public class TransactionService(AppDbContext db) : ITransactionService
         db.Transactions.Add(transaction);
         await db.SaveChangesAsync();
 
+        await EnsureBalancesAreNotNegativeAsync(transaction.AccountId);
+        await dbTransaction.CommitAsync();
+
         return await GetByIdAsync(transaction.Id);
     }
 
@@ -76,20 +74,9 @@ public class TransactionService(AppDbContext db) : ITransactionService
         var transaction = await FindOrThrowAsync(id);
         await EnsureReferencesExistAsync(request.AccountId, request.CategoryId);
 
-        if (request.Type == TransactionType.Expense)
-        {
-            var saldoAtual = await GetCurrentBalanceAsync(request.AccountId); // Saldo da conta de destino, ignorando o efeito da transação antiga
+        var oldAccountId = transaction.AccountId;
 
-            if (transaction.AccountId == request.AccountId) // Se a transaçao antiga pertencia à mesma conta, remove o efeito dela
-            {
-                saldoAtual = transaction.Type == TransactionType.Expense
-                    ? saldoAtual + transaction.Amount // devolve a despesa antiga
-                    : saldoAtual - transaction.Amount; // remove a receita antiga
-            }
-
-            if (saldoAtual - request.Amount < 0)
-                throw new BusinessRuleException("Essa despesa deixaria a conta negativa.");
-        }
+        await using var dbTransaction = await db.Database.BeginTransactionAsync();
 
         transaction.Description = request.Description.Trim();
         transaction.Amount = request.Amount;
@@ -100,14 +87,24 @@ public class TransactionService(AppDbContext db) : ITransactionService
 
         await db.SaveChangesAsync();
 
+        // A conta antiga e a nova podem ser diferentes: as duas podem continuar positivas
+        await EnsureBalancesAreNotNegativeAsync(oldAccountId, transaction.AccountId);
+        await dbTransaction.CommitAsync();
+
         return await GetByIdAsync(id);
     }
 
     public async Task DeleteAsync(int id)
     {
         var transaction = await FindOrThrowAsync(id);
+
+        await using var dbTransaction = await db.Database.BeginTransactionAsync();
+
         db.Transactions.Remove(transaction);
         await db.SaveChangesAsync();
+
+        await EnsureBalancesAreNotNegativeAsync(transaction.AccountId);
+        await dbTransaction.CommitAsync();
     }
 
     private async Task<Transaction> FindOrThrowAsync(int id) =>
@@ -122,19 +119,16 @@ public class TransactionService(AppDbContext db) : ITransactionService
             throw new BusinessRuleException($"A categoria {categoryId} não existe.");
     }
 
-    private async Task<decimal> GetCurrentBalanceAsync(int accountId)
+    private async Task EnsureBalancesAreNotNegativeAsync(params int[] accountIds)
     {
-        var account = await db.Accounts.FindAsync(accountId)
-            ?? throw new BusinessRuleException($"A conta {accountId} não existe.");
+        foreach (var accountId in accountIds.Distinct())
+        {
+            var account = await accountService.GetByIdAsync(accountId);
 
-        var totalIncome = await db.Transactions
-            .Where(t => t.AccountId == accountId && t.Type == TransactionType.Income)
-            .SumAsync(t => t.Amount);
-
-        var totalExpense = await db.Transactions
-            .Where(t => t.AccountId == accountId && t.Type == TransactionType.Expense)
-            .SumAsync(t => t.Amount);
-        
-        return account.InitialBalance + totalIncome - totalExpense;
+            if (account.CurrentBalance < 0)
+            {
+                throw new BusinessRuleException($"A operação deixaria a conta '{account.Name}' com saldo negativo.");
+            }
+        }
     }
 }
