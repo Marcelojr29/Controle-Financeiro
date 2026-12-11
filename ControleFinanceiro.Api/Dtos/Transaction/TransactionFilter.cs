@@ -12,6 +12,11 @@ public class TransactionFilter : IValidatableObject // serve para regras que env
     [EnumDataType(typeof(TransactionType), ErrorMessage = "Tipo inválido. Use Income ou Expense.")]
     public TransactionType? Type { get; set; }
 
+    [EnumDataType(typeof(TransactionSortBy), ErrorMessage = "Ordenação inválida. Use Date ou Amount.")]
+    public TransactionSortBy SortBy { get; set; } = TransactionSortBy.Date;
+
+    public bool Descending { get; set; } = true;
+
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
 
