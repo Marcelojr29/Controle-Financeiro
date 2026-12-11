@@ -52,8 +52,16 @@ public class TransactionService(AppDbContext db, IAccountService accountService)
 
         var totalCount = await query.CountAsync();
 
-        var items = await query
-            .OrderByDescending(t => t.Date)
+        IOrderedQueryable<Transaction> orderedQuery = (filter.SortBy, filter.Descending) switch
+        {
+            (TransactionSortBy.Amount, true) => query.OrderByDescending(t => t.Amount),
+            (TransactionSortBy.Amount, false) => query.OrderBy(t => t.Amount),
+            (TransactionSortBy.Date, true) => query.OrderByDescending(t => t.Date),
+            (TransactionSortBy.Date, false) => query.OrderBy(t => t.Date),
+            _ => query.OrderByDescending(t => t.Date)
+        };
+
+        var items = await orderedQuery
             .ThenByDescending(t => t.Id)
             .Skip((filter.Page - 1) * filter.PageSize)
             .Take(filter.PageSize)
