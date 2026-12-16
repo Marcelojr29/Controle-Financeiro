@@ -12,8 +12,7 @@ namespace ControleFinanceiro.Api.Services;
 public class TransactionService(
     AppDbContext db, 
     IAccountService accountService, 
-    ILogger<TransactionService> logger, 
-    ICurrentUserService currentUser) : ITransactionService
+    ILogger<TransactionService> logger) : ITransactionService
 {
     private static readonly Expression<Func<Transaction, TransactionResponse>> ToResponse = t =>
         new TransactionResponse(
@@ -31,7 +30,7 @@ public class TransactionService(
     
     public async Task<PagedResult<TransactionResponse>> GetPagedAsync(TransactionFilter filter)
     {
-        var query = OwnTransactions.AsNoTracking();
+        var query = db.Transactions.AsNoTracking();
 
         if (filter.AccountId.HasValue)
             query = query.Where(t => t.AccountId == filter.AccountId.Value);
@@ -76,7 +75,7 @@ public class TransactionService(
     
     public async Task<TransactionResponse> GetByIdAsync(int id)
     {
-        var transaction = await OwnTransactions
+        var transaction = await db.Transactions
             .AsNoTracking()
             .Where(t => t.Id == id)
             .Select(ToResponse)
@@ -163,16 +162,15 @@ public class TransactionService(
     }
 
     private async Task<Transaction> FindOrThrowAsync(int id) =>
-        await OwnTransactions.FirstOrDefaultAsync(t => t.Id == id)
+        await db.Transactions.FirstOrDefaultAsync(t => t.Id == id)
             ?? throw new NotFoundException($"Transação {id} não encontrada");
     
     private async Task EnsureReferencesExistAsync(int accountId, int categoryId)
     {
-        var userId = currentUser.UserId;
-        if (!await db.Accounts.AnyAsync(a => a.Id == accountId && a.UserId == userId))
+        if (!await db.Accounts.AnyAsync(a => a.Id == accountId))
             throw new BusinessRuleException($"A conta {accountId} não existe.");
-        
-        if (!await db.Categories.AnyAsync(c => c.Id == categoryId && c.UserId == userId))
+
+        if (!await db.Categories.AnyAsync(c => c.Id == categoryId))
             throw new BusinessRuleException($"A categoria {categoryId} não existe.");
     }
 
@@ -192,7 +190,4 @@ public class TransactionService(
             }
         }
     }
-
-    private IQueryable<Transaction> OwnTransactions =>
-        db.Transactions.Where(t => t.Account.UserId == currentUser.UserId);
 }

@@ -22,7 +22,7 @@ public class AccountService(AppDbContext db, ICurrentUserService currentUser) : 
             a.CreatedAt); // Sum sobre uma coleção vazia devolve 0 para decimal, e o EF gera o COALESCE no SQL.
     
     public async Task<List<AccountResponse>> GetAllAsync() =>
-        await OwnAccounts
+        await db.Accounts
             .AsNoTracking()
             .OrderBy(a => a.Name)
             .Select(ToResponse)
@@ -30,7 +30,7 @@ public class AccountService(AppDbContext db, ICurrentUserService currentUser) : 
     
     public async Task<AccountResponse> GetByIdAsync(int id)
     {
-        var account = await OwnAccounts
+        var account = await db.Accounts
             .AsNoTracking()
             .Where(a => a.Id == id)
             .Select(ToResponse)
@@ -75,9 +75,6 @@ public class AccountService(AppDbContext db, ICurrentUserService currentUser) : 
     }
 
     private async Task<Account> FindOrThrowAsync(int id) =>
-        await OwnAccounts.FirstOrDefaultAsync(a => a.Id == id) 
+        await db.Accounts.FirstOrDefaultAsync(a => a.Id == id) // o filtro global já restringe ao usuário atual
             ?? throw new NotFoundException($"Conta {id} não encontrada.");
-    
-    private IQueryable<Account> OwnAccounts =>
-        db.Accounts.Where(a => a.UserId == currentUser.UserId);
 }

@@ -12,7 +12,7 @@ public static class DevDataSeeder
 
     public static async Task SeedAsync(AppDbContext db, IPasswordHasher<User> passwordHasher)
     {
-        if (await db.Transactions.CountAsync() >= 30) return;
+        if (await db.Transactions.IgnoreQueryFilters().CountAsync() >= 30) return;
 
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == DemoEmail);
         if (user is null)
@@ -51,6 +51,6 @@ public static class DevDataSeeder
     }
 
     private static async Task<Category> GetOrCreateCategoryAsync(AppDbContext db, User user, string name) =>
-        await db.Categories.FirstOrDefaultAsync(c => c.UserId == user.Id && c.Name == name)
+        await db.Categories.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.UserId == user.Id && c.Name == name)
             ?? new Category { Name = name, User = user };
 }
