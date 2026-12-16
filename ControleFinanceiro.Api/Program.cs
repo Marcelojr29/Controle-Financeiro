@@ -40,6 +40,9 @@ builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+
 
 builder.Services.AddOptions<JwtOptions>()
     .BindConfiguration(JwtOptions.SectionName)
@@ -89,7 +92,8 @@ if (app.Environment.IsDevelopment())
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await DevDataSeeder.SeedAsync(db);
+    var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
+    await DevDataSeeder.SeedAsync(db, hasher);
 }
 
 app.UseSerilogRequestLogging();

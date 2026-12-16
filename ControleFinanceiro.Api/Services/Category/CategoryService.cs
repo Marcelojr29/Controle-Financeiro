@@ -6,13 +6,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ControleFinanceiro.Api.Services;
 
-public class CategoryService(AppDbContext db) : ICategoryService
+public class CategoryService(AppDbContext db, ICurrentUserService currentUser) : ICategoryService
 {
     public async Task<List<CategoryResponse>> GetAllAsync() => 
-        await db.Categories
-            .AsNoTracking() // Avisa o EF que apenas ler, então ele não monitora as entidades.
+        await OwnCategories
+            .AsNoTracking()
             .OrderBy(c => c.Name)
-            .Select(c => new CategoryResponse(c.Id, c.Name)) // Projeta direto para o DTO, e o SQL gerado traz só as colunas necessárias.
+            .Select(c => new CategoryResponse(c.Id, c.Name))
             .ToListAsync();
     
     public async Task<CategoryResponse> GetByIdAsync(int id)
@@ -26,7 +26,7 @@ public class CategoryService(AppDbContext db) : ICategoryService
         var name = request.Name.Trim();
         await EnsureNameIsUniqueAsync(name);
 
-        var category = new Category { Name = name };
+        var category = new Category { Name = name, UserId = currentUser.UserId };
         db.Categories.Add(category);
         await db.SaveChangesAsync();
 
@@ -58,14 +58,18 @@ public class CategoryService(AppDbContext db) : ICategoryService
     }
 
     private async Task<Category> FindOrThrowAsync(int id) =>
-        await db.Categories.FindAsync(id) ?? throw new NotFoundException($"Categoria com ID {id} não encontrada.");
+        await OwnCategories.FirstOrDefaultAsync(c => c.Id == id)
+            ?? throw new NotFoundException($"Categoria {id} não encontrada.");
 
     private async Task EnsureNameIsUniqueAsync(string name, int? ignoreId = null)
     {
-        var exists = await db.Categories.AnyAsync(c => c.Name == name && c.Id != ignoreId);
+        var exists = await OwnCategories.AnyAsync(c => c.Name == name && c.Id != ignoreId);
         if (exists)
             throw new ConflictException($"Já existe uma categoria com o nome '{name}'.");
     }
+
+    private IQueryable<Category> OwnCategories =>
+        db.Categories.Where(c => c.UserId == currentUser.UserId);
 
     private static CategoryResponse ToResponse(Category c) => new(c.Id, c.Name);
 }

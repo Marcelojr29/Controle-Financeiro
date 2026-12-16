@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ControleFinanceiro.Api.Services;
 
-public class AccountService(AppDbContext db) : IAccountService
+public class AccountService(AppDbContext db, ICurrentUserService currentUser) : IAccountService
 {
     // Expression e não Func, para que o EF consiga traduzir para SQL e não traga todas as transações para a memória.
     private static readonly Expression<Func<Account, AccountResponse>> ToResponse = a => 
@@ -22,7 +22,7 @@ public class AccountService(AppDbContext db) : IAccountService
             a.CreatedAt); // Sum sobre uma coleção vazia devolve 0 para decimal, e o EF gera o COALESCE no SQL.
     
     public async Task<List<AccountResponse>> GetAllAsync() =>
-        await db.Accounts
+        await OwnAccounts
             .AsNoTracking()
             .OrderBy(a => a.Name)
             .Select(ToResponse)
@@ -30,7 +30,7 @@ public class AccountService(AppDbContext db) : IAccountService
     
     public async Task<AccountResponse> GetByIdAsync(int id)
     {
-        var account = await db.Accounts
+        var account = await OwnAccounts
             .AsNoTracking()
             .Where(a => a.Id == id)
             .Select(ToResponse)
@@ -44,7 +44,8 @@ public class AccountService(AppDbContext db) : IAccountService
         var account = new Account
         {
             Name = request.Name.Trim(),
-            InitialBalance = request.InitialBalance
+            InitialBalance = request.InitialBalance,
+            UserId = currentUser.UserId
         };
 
         db.Accounts.Add(account);
@@ -74,5 +75,9 @@ public class AccountService(AppDbContext db) : IAccountService
     }
 
     private async Task<Account> FindOrThrowAsync(int id) =>
-        await db.Accounts.FindAsync(id) ?? throw new NotFoundException($"Conta {id} não encontrada.");
+        await OwnAccounts.FirstOrDefaultAsync(a => a.Id == id) 
+            ?? throw new NotFoundException($"Conta {id} não encontrada.");
+    
+    private IQueryable<Account> OwnAccounts =>
+        db.Accounts.Where(a => a.UserId == currentUser.UserId);
 }

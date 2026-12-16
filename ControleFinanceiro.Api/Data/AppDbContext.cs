@@ -17,12 +17,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.Property(a => a.Name).IsRequired().HasMaxLength(100);
             e.Property(a => a.InitialBalance).HasPrecision(18, 2); // define o decimal do dinheiro com 2 casas. Sem isso o EF avisa e escolhe uma precisão padrão
+            e.HasOne(a => a.User)
+                .WithMany()
+                .HasForeignKey(a => a.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Category>(e =>
         {
             e.Property(c => c.Name).IsRequired().HasMaxLength(100);
-            e.HasIndex(c => c.Name).IsUnique(); // evita que duas categorias com o mesmo nome.
+            e.HasIndex(c => new { c.UserId, c.Name }).IsUnique(); // evita que duas categorias com o mesmo nome.
+            e.HasOne(c => c.User)
+                .WithMany()
+                .HasForeignKey(c => c.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Transaction>(e =>
