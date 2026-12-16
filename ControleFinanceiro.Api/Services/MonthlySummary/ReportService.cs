@@ -6,19 +6,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ControleFinanceiro.Api.Services;
 
-public class ReportService(AppDbContext db) : IReportService
+public class ReportService(AppDbContext db, ICurrentUserService currentUser) : IReportService
 {
     public async Task<MonthlySummaryResponse> GetMonthlySummaryAsync(MonthlySummaryFilter filter)
     {
-        if (filter.AccountId.HasValue && !await db.Accounts.AnyAsync(a => a.Id == filter.AccountId.Value))
+        var userId = currentUser.UserId;
+
+        if (filter.AccountId.HasValue &&
+            !await db.Accounts.AnyAsync(a => a.Id == filter.AccountId.Value && a.UserId == userId))
             throw new NotFoundException($"Conta {filter.AccountId} não encontrada.");
-        
+
         var start = new DateOnly(filter.Year, filter.Month, 1);
-        var end = start.AddMonths(1); // limite exclusivo: dia 1 do mês seguinte
+        var end = start.AddMonths(1);
 
         var query = db.Transactions
             .AsNoTracking()
-            .Where(t => t.Date >= start && t.Date < end);
+            .Where(t => t.Account.UserId == userId && t.Date >= start && t.Date < end);
         
         if (filter.AccountId.HasValue)
             query = query.Where(t => t.AccountId == filter.AccountId.Value);
