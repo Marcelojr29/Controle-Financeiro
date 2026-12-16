@@ -4,7 +4,7 @@ using ControleFinanceiro.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Controle.Api.Controllers;
+namespace ControleFinanceiro.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]

@@ -1,6 +1,294 @@
-@ControleFinanceiro.Api_HostAddress = http://localhost:5027
-
-GET {{ControleFinanceiro.Api_HostAddress}}/weatherforecast/
-Accept: application/json
-
+### =====================================================================
+### ControleFinanceiro.Api - requisições de exemplo
+### Funciona no Visual Studio (.http) e no VS Code (extensão REST Client).
 ###
+### Como usar:
+###   1. Suba a API (dotnet run). Porta padrão do perfil http: 5027.
+###   2. Rode o "Register" UMA vez. Nas próximas vezes ele responde 409 (esperado).
+###   3. Rode o "Login". Todas as demais requisições usam o token dele.
+###   4. Siga a ordem dos blocos: contas e categorias antes das transações.
+### =====================================================================
+
+@host = http://localhost:5027
+@email = demo@exemplo.com
+@password = Senha1234
+
+
+### ---------------------------------------------------------------------
+### Health checks (públicos)
+### ---------------------------------------------------------------------
+
+### Processo no ar
+GET {{host}}/health/live
+
+### Processo + banco de dados
+GET {{host}}/health/ready
+
+
+### ---------------------------------------------------------------------
+### Autenticação
+### ---------------------------------------------------------------------
+
+### Register (201 na primeira vez, 409 se o e-mail já existe)
+# @name register
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Usuário Demo",
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### Login (200 com accessToken)
+# @name login
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### Dados do usuário autenticado
+GET {{host}}/api/auth/me
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+
+### ---------------------------------------------------------------------
+### Categorias
+### ---------------------------------------------------------------------
+
+### Criar categoria (o nome é único; o guid evita conflito entre execuções)
+# @name createCategory
+POST {{host}}/api/categories
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Categoria {{$guid}}"
+}
+
+### Listar categorias
+GET {{host}}/api/categories
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Buscar categoria por id
+GET {{host}}/api/categories/{{createCategory.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Renomear categoria
+PUT {{host}}/api/categories/{{createCategory.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Categoria renomeada {{$guid}}"
+}
+
+
+### ---------------------------------------------------------------------
+### Contas
+### ---------------------------------------------------------------------
+
+### Criar conta com saldo inicial de 1000 (currentBalance volta 1000)
+# @name createAccount
+POST {{host}}/api/accounts
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Conta de exemplo",
+  "initialBalance": 1000
+}
+
+### Listar contas (currentBalance é calculado a partir das transações)
+GET {{host}}/api/accounts
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Buscar conta por id
+GET {{host}}/api/accounts/{{createAccount.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Renomear conta (o saldo inicial não pode ser alterado)
+PUT {{host}}/api/accounts/{{createAccount.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Conta de exemplo (renomeada)"
+}
+
+
+### ---------------------------------------------------------------------
+### Transações
+### ---------------------------------------------------------------------
+
+### Receita de 500 (saldo da conta: 1000 -> 1500)
+# @name createIncome
+POST {{host}}/api/transactions
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "description": "Salário de dezembro",
+  "amount": 500,
+  "date": "2026-12-05",
+  "type": "Income",
+  "accountId": {{createAccount.response.body.$.id}},
+  "categoryId": {{createCategory.response.body.$.id}}
+}
+
+### Despesa de 200 (saldo da conta: 1500 -> 1300)
+# @name createExpense
+POST {{host}}/api/transactions
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "description": "Compras do mês",
+  "amount": 200,
+  "date": "2026-12-10",
+  "type": "Expense",
+  "accountId": {{createAccount.response.body.$.id}},
+  "categoryId": {{createCategory.response.body.$.id}}
+}
+
+### Buscar transação por id
+GET {{host}}/api/transactions/{{createExpense.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Atualizar transação
+PUT {{host}}/api/transactions/{{createExpense.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "description": "Compras do mês (ajustada)",
+  "amount": 250,
+  "date": "2026-12-10",
+  "type": "Expense",
+  "accountId": {{createAccount.response.body.$.id}},
+  "categoryId": {{createCategory.response.body.$.id}}
+}
+
+### Listagem paginada (padrão: página 1, 20 itens, data decrescente)
+GET {{host}}/api/transactions
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Filtros: só despesas, da maior para a menor, 5 por página
+GET {{host}}/api/transactions?type=Expense&sortBy=Amount&descending=true&page=1&pageSize=5
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Filtros: período + busca por texto
+GET {{host}}/api/transactions?startDate=2026-12-01&endDate=2026-12-31&search=compras
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Filtros: por conta
+GET {{host}}/api/transactions?accountId={{createAccount.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+
+### ---------------------------------------------------------------------
+### Relatório
+### ---------------------------------------------------------------------
+
+### Resumo mensal: totais de receita/despesa e total por categoria
+GET {{host}}/api/reports/monthly-summary?year=2026&month=12
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Resumo mensal de uma conta específica
+GET {{host}}/api/reports/monthly-summary?year=2026&month=12&accountId={{createAccount.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+
+### ---------------------------------------------------------------------
+### Casos de erro (cada um deve responder o status indicado)
+### ---------------------------------------------------------------------
+
+### 401: sem token
+GET {{host}}/api/accounts
+
+### 401: senha errada
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "senhaerrada1"
+}
+
+### 400: validação (valor zero, tipo inválido)
+POST {{host}}/api/transactions
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "description": "Inválida",
+  "amount": 0,
+  "date": "2026-12-10",
+  "type": "Foo",
+  "accountId": {{createAccount.response.body.$.id}},
+  "categoryId": {{createCategory.response.body.$.id}}
+}
+
+### 422: despesa que deixaria a conta negativa
+POST {{host}}/api/transactions
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "description": "Despesa gigante",
+  "amount": 999999,
+  "date": "2026-12-10",
+  "type": "Expense",
+  "accountId": {{createAccount.response.body.$.id}},
+  "categoryId": {{createCategory.response.body.$.id}}
+}
+
+### 422: conta que não existe
+POST {{host}}/api/transactions
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "description": "Conta inexistente",
+  "amount": 10,
+  "date": "2026-12-10",
+  "type": "Expense",
+  "accountId": 999999,
+  "categoryId": {{createCategory.response.body.$.id}}
+}
+
+### 404: transação que não existe
+GET {{host}}/api/transactions/999999
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 409: excluir categoria que já tem transações
+DELETE {{host}}/api/categories/{{createCategory.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 409: excluir conta que já tem transações
+DELETE {{host}}/api/accounts/{{createAccount.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+
+### ---------------------------------------------------------------------
+### Limpeza (apagar na ordem: transações, depois conta e categoria)
+### ---------------------------------------------------------------------
+
+### Excluir a despesa (204)
+DELETE {{host}}/api/transactions/{{createExpense.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Excluir a receita (204; o saldo volta ao inicial)
+DELETE {{host}}/api/transactions/{{createIncome.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Excluir a conta (204, agora sem transações)
+DELETE {{host}}/api/accounts/{{createAccount.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Excluir a categoria (204, agora sem transações)
+DELETE {{host}}/api/categories/{{createCategory.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
