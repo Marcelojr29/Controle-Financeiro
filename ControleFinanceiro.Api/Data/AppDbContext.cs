@@ -9,6 +9,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Transaction> Transactions => Set<Transaction>();
+    public DbSet<User> Users => Set<User>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -41,6 +42,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .OnDelete(DeleteBehavior.Restrict);
 
             e.HasIndex(t => t.Date);
+        });
+
+        modelBuilder.Entity<User>(e =>
+        {
+           e.Property(u => u.Name).IsRequired().HasMaxLength(100);
+           e.Property(u => u.Email).IsRequired().HasMaxLength(200);
+           e.Property(u => u.PasswordHash).IsRequired().HasMaxLength(500);
+           e.HasIndex(u => u.Email).IsUnique();
         });
     }
 }
