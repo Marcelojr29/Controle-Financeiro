@@ -1,15 +1,17 @@
 using ControleFinanceiro.Api.Domain.Entities;
 using ControleFinanceiro.Api.Domain.Enums;
+using ControleFinanceiro.Api.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace ControleFinanceiro.Api.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserService currentUser) : DbContext(options)
 {
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Transaction> Transactions => Set<Transaction>();
     public DbSet<User> Users => Set<User>();
+    private int CurrentUserId => currentUser.UserId;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -21,16 +23,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(a => a.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(a => a.UserId == CurrentUserId);
         });
 
         modelBuilder.Entity<Category>(e =>
         {
             e.Property(c => c.Name).IsRequired().HasMaxLength(100);
-            e.HasIndex(c => new { c.UserId, c.Name }).IsUnique(); // evita que duas categorias com o mesmo nome.
+            e.HasIndex(c => new { c.UserId, c.Name }).IsUnique(); // nome único por usuário
             e.HasOne(c => c.User)
                 .WithMany()
                 .HasForeignKey(c => c.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(c => c.UserId == CurrentUserId);
         });
 
         modelBuilder.Entity<Transaction>(e =>
@@ -50,6 +54,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .OnDelete(DeleteBehavior.Restrict);
 
             e.HasIndex(t => t.Date);
+
+            // Transaction não tem UserId próprio: o dono é o dono da conta.
+            e.HasQueryFilter(t => t.Account.UserId == CurrentUserId);
         });
 
         modelBuilder.Entity<User>(e =>

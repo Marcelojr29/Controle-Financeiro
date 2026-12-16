@@ -9,7 +9,7 @@ namespace ControleFinanceiro.Api.Services;
 public class CategoryService(AppDbContext db, ICurrentUserService currentUser) : ICategoryService
 {
     public async Task<List<CategoryResponse>> GetAllAsync() => 
-        await OwnCategories
+        await db.Categories
             .AsNoTracking()
             .OrderBy(c => c.Name)
             .Select(c => new CategoryResponse(c.Id, c.Name))
@@ -58,18 +58,15 @@ public class CategoryService(AppDbContext db, ICurrentUserService currentUser) :
     }
 
     private async Task<Category> FindOrThrowAsync(int id) =>
-        await OwnCategories.FirstOrDefaultAsync(c => c.Id == id)
+        await db.Categories.FirstOrDefaultAsync(c => c.Id == id)
             ?? throw new NotFoundException($"Categoria {id} não encontrada.");
 
     private async Task EnsureNameIsUniqueAsync(string name, int? ignoreId = null)
     {
-        var exists = await OwnCategories.AnyAsync(c => c.Name == name && c.Id != ignoreId);
+        var exists = await db.Categories.AnyAsync(c => c.Name == name && c.Id != ignoreId);
         if (exists)
             throw new ConflictException($"Já existe uma categoria com o nome '{name}'.");
     }
-
-    private IQueryable<Category> OwnCategories =>
-        db.Categories.Where(c => c.UserId == currentUser.UserId);
 
     private static CategoryResponse ToResponse(Category c) => new(c.Id, c.Name);
 }
