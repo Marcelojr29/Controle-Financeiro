@@ -9,7 +9,7 @@ public class RegisterRequest
     public string Name { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "O e-mail é obrigatório.")]
-    [EmailAddress(ErrorMessage = "E-mial inválido.")]
+    [EmailAddress(ErrorMessage = "E-mail inválido.")]
     [StringLength(200)]
     public string Email { get; set; } = string.Empty;
 
