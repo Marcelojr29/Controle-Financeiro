@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Permissão mínima: o workflow só precisa ler o código.
+permissions:
+  contents: read
+
+# Se você der push de novo na mesma branch, cancela a execução antiga.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          # Senha descartável: o container só existe durante este job.
+          MSSQL_SA_PASSWORD: "Ci_Password123!"
+        ports:
+          - 1433:1433
+        # O sqlcmd roda DENTRO do container; o job só começa quando o SQL Server estiver pronto.
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -C -b -l 2 -Q \"SELECT 1\""
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+          --health-start-period 20s
+
+    env:
+      # É o que o ApiFactory lê. O nome do banco precisa conter "Test".
+      TEST_DB_CONNECTION: "Server=localhost,1433;Database=ControleFinanceiroTests;User Id=sa;Password=Ci_Password123!;TrustServerCertificate=True"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore ControleFinanceiro.slnx
+
+      - name: Build
+        run: dotnet build ControleFinanceiro.slnx --no-restore -c Release
+
+      - name: Test
+        run: dotnet test ControleFinanceiro.slnx --no-build -c Release
