@@ -150,8 +150,8 @@ Abra o arquivo [`ControleFinanceiro.Api.http`](ControleFinanceiro.Api/ControleFi
 
 ## Próximos passos
 
-- [ ] Isolar os dados por usuário. **Hoje qualquer usuário autenticado enxerga todas as contas, categorias e transações.**
-- [ ] Testes automatizados (xUnit) para as regras de negócio e os endpoints.
+- [x] Isolar os dados por usuário. **Hoje qualquer usuário autenticado enxerga todas as contas, categorias e transações.**
+- [x] Testes automatizados (xUnit) para as regras de negócio e os endpoints.
 - [ ] Pipeline de CI no GitHub Actions (build e testes).
 - [ ] Limitar tentativas de login (rate limiting).
 
