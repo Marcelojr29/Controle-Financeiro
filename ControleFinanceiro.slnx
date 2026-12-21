@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="ControleFinanceiro.Api/ControleFinanceiro.Api.csproj" />
+  <Project Path="ControleFinanceiro.Tests/ControleFinanceiro.Tests.csproj" />
 </Solution>
