@@ -37,7 +37,7 @@ public class CategoryService(AppDbContext db, ICurrentUserService currentUser) :
     {
         var category = await FindOrThrowAsync(id);
         var name = request.Name.Trim();
-        await EnsureNameIsUniqueAsync(name, ignoreId: id); // evita renomear para uma categoria para o próprio nome atual dê conflito.
+        await EnsureNameIsUniqueAsync(name, ignoreId: id); // ignoreId: renomear para o próprio nome atual não deve dar conflito.
 
         category.Name = name;
         await db.SaveChangesAsync(); // O EF detecta a mudança sozinho e gera o UPDATE.
